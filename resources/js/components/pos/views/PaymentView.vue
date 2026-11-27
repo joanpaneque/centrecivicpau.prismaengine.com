@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, Banknote, CheckCircle2, ClipboardSignature, CreditCard, FileText, Minus, Plus, Split, Trash2, UserRound, Wallet } from '@lucide/vue';
+import { ArrowLeft, Banknote, CheckCircle2, ClipboardSignature, CreditCard, FileText, Minus, Plus, Printer, Split, Trash2, UserRound, Wallet } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 import CustomerPicker from '@/components/pos/CustomerPicker.vue';
@@ -388,6 +388,27 @@ async function printProforma(): Promise<void> {
     }
 }
 
+/** The mock ticket of this person's part on paper (a proforma), to show them before charging. */
+const printingPreview = ref(false);
+
+async function printPreview(): Promise<void> {
+    if (!order.value || !selection.value.length || printingPreview.value) {
+        return;
+    }
+
+    printingPreview.value = true;
+
+    try {
+        if ((await printOrOpen('bill', proformaTitle(order.value), proformaDocument(order.value, selection.value))) === 'printed') {
+            toast.success(t('cashier.sentTo', { name: directPrinter.value?.name ?? '' }));
+        }
+    } catch {
+        toast.error(t('common.error'));
+    } finally {
+        printingPreview.value = false;
+    }
+}
+
 async function printTicket(): Promise<void> {
     if (!result.value || printing.value) {
         return;
@@ -502,9 +523,19 @@ function finish(): void {
                     class="pointer-events-none absolute right-3 bottom-3 flex max-h-[calc(100%-1.5rem)] w-64 flex-col rounded-sm bg-white font-mono text-xs text-slate-900 shadow-xl ring-1 ring-slate-200 sm:w-72 dark:bg-slate-100"
                     aria-live="polite"
                 >
-                    <div class="border-b border-dashed border-slate-300 px-3 py-2 text-center">
+                    <div class="relative border-b border-dashed border-slate-300 px-10 py-2 text-center">
                         <p class="font-bold tracking-wide uppercase">{{ t('cashier.previewTitle') }}</p>
                         <p class="truncate text-[11px] text-slate-500">{{ orderLabel(order) }}</p>
+                        <button
+                            type="button"
+                            class="pointer-events-auto absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                            :disabled="!previewLines.length || printingPreview"
+                            :title="t('cashier.previewPrint')"
+                            :aria-label="t('cashier.previewPrint')"
+                            @click="printPreview"
+                        >
+                            <Printer class="size-4" />
+                        </button>
                     </div>
                     <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
                         <p v-if="!previewLines.length" class="py-3 text-center text-slate-500">{{ t('cashier.previewEmpty') }}</p>
