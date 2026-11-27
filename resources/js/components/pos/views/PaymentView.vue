@@ -182,6 +182,11 @@ const quickAmounts = computed(() => {
     return [...amounts].filter((a) => a > cashCents.value).sort((a, b) => a - b).slice(0, 4);
 });
 
+/** Paying by products: what this person is about to pay, as a ticket floating next to the list. */
+const previewLines = computed(() =>
+    mode.value === 'items' ? selection.value.map(({ line, quantity }) => ({ uuid: line.uuid, name: lineName(line.uuid), quantity, amount: unitAmount(line.uuid) * quantity })) : [],
+);
+
 function lineName(uuid: string): string {
     const line = order.value?.lines.find((l) => l.uuid === uuid);
 
@@ -464,31 +469,63 @@ function finish(): void {
 
             <p v-if="mode === 'items'" class="px-4 pt-3 text-sm text-slate-500">{{ t('cashier.selectItems') }}</p>
 
-            <ul class="min-h-0 flex-1 divide-y overflow-y-auto">
-                <li v-for="{ line, quantity } in pending" :key="line.uuid" class="flex items-center gap-3 px-4 py-3">
-                    <template v-if="mode === 'items'">
-                        <div class="flex items-center gap-1">
-                            <Button variant="outline" size="icon" class="size-10" @click="adjust(line.uuid, quantity, -1)"><Minus class="size-4" /></Button>
-                            <span class="w-12 text-center text-lg font-bold tabular-nums">{{ chosen[line.uuid] ?? 0 }}/{{ quantity }}</span>
-                            <Button variant="outline" size="icon" class="size-10" @click="adjust(line.uuid, quantity, 1)"><Plus class="size-4" /></Button>
+            <div class="relative min-h-0 flex-1">
+                <ul class="h-full divide-y overflow-y-auto" :class="mode === 'items' ? 'pb-72' : ''">
+                    <li v-for="{ line, quantity } in pending" :key="line.uuid" class="flex items-center gap-3 px-4 py-3">
+                        <template v-if="mode === 'items'">
+                            <div class="flex items-center gap-1">
+                                <Button variant="outline" size="icon" class="size-10" @click="adjust(line.uuid, quantity, -1)"><Minus class="size-4" /></Button>
+                                <span class="w-12 text-center text-lg font-bold tabular-nums">{{ chosen[line.uuid] ?? 0 }}/{{ quantity }}</span>
+                                <Button variant="outline" size="icon" class="size-10" @click="adjust(line.uuid, quantity, 1)"><Plus class="size-4" /></Button>
+                            </div>
+                        </template>
+                        <div v-else-if="quantityEditable(line)" class="flex items-center gap-1">
+                            <Button variant="outline" size="icon" class="size-10" :aria-label="t('cashier.lessQuantity')" @click="changeQuantity(line, -1)">
+                                <Trash2 v-if="quantity === 1" class="size-4 text-red-600" />
+                                <Minus v-else class="size-4" />
+                            </Button>
+                            <span class="w-8 text-center text-lg font-bold tabular-nums">{{ quantity }}</span>
+                            <Button variant="outline" size="icon" class="size-10" :aria-label="t('cashier.moreQuantity')" @click="changeQuantity(line, 1)"><Plus class="size-4" /></Button>
                         </div>
-                    </template>
-                    <div v-else-if="quantityEditable(line)" class="flex items-center gap-1">
-                        <Button variant="outline" size="icon" class="size-10" :aria-label="t('cashier.lessQuantity')" @click="changeQuantity(line, -1)">
-                            <Trash2 v-if="quantity === 1" class="size-4 text-red-600" />
-                            <Minus v-else class="size-4" />
-                        </Button>
-                        <span class="w-8 text-center text-lg font-bold tabular-nums">{{ quantity }}</span>
-                        <Button variant="outline" size="icon" class="size-10" :aria-label="t('cashier.moreQuantity')" @click="changeQuantity(line, 1)"><Plus class="size-4" /></Button>
+                        <span v-else class="w-8 text-center text-lg font-bold tabular-nums">{{ quantity }}</span>
+                        <button type="button" class="min-w-0 flex-1 text-left" @click="mode === 'items' && toggleLine(line.uuid, quantity)">
+                            <span class="block truncate font-medium">{{ lineName(line.uuid) }}</span>
+                            <span v-for="detail in lineDetails(line.uuid)" :key="detail" class="block truncate text-xs text-slate-500">{{ detail }}</span>
+                        </button>
+                        <span class="font-semibold tabular-nums">{{ formatMoney(mode === 'items' ? unitAmount(line.uuid) * (chosen[line.uuid] ?? 0) : unitAmount(line.uuid) * quantity) }}</span>
+                    </li>
+                </ul>
+
+                <!-- Paying by products: a mock ticket of this person's part, floating at the right edge of the list -->
+                <aside
+                    v-if="mode === 'items'"
+                    class="pointer-events-none absolute right-3 bottom-3 flex max-h-[calc(100%-1.5rem)] w-64 flex-col rounded-sm bg-white font-mono text-xs text-slate-900 shadow-xl ring-1 ring-slate-200 sm:w-72 dark:bg-slate-100"
+                    aria-live="polite"
+                >
+                    <div class="border-b border-dashed border-slate-300 px-3 py-2 text-center">
+                        <p class="font-bold tracking-wide uppercase">{{ t('cashier.previewTitle') }}</p>
+                        <p class="truncate text-[11px] text-slate-500">{{ orderLabel(order) }}</p>
                     </div>
-                    <span v-else class="w-8 text-center text-lg font-bold tabular-nums">{{ quantity }}</span>
-                    <button type="button" class="min-w-0 flex-1 text-left" @click="mode === 'items' && toggleLine(line.uuid, quantity)">
-                        <span class="block truncate font-medium">{{ lineName(line.uuid) }}</span>
-                        <span v-for="detail in lineDetails(line.uuid)" :key="detail" class="block truncate text-xs text-slate-500">{{ detail }}</span>
-                    </button>
-                    <span class="font-semibold tabular-nums">{{ formatMoney(mode === 'items' ? unitAmount(line.uuid) * (chosen[line.uuid] ?? 0) : unitAmount(line.uuid) * quantity) }}</span>
-                </li>
-            </ul>
+                    <div class="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+                        <p v-if="!previewLines.length" class="py-3 text-center text-slate-500">{{ t('cashier.previewEmpty') }}</p>
+                        <div v-for="row in previewLines" :key="row.uuid" class="flex gap-2 py-0.5">
+                            <span class="shrink-0 tabular-nums">{{ row.quantity }}</span>
+                            <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
+                            <span class="shrink-0 tabular-nums">{{ formatMoney(row.amount, false) }}</span>
+                        </div>
+                    </div>
+                    <div class="border-t border-dashed border-slate-300 px-3 py-2">
+                        <p v-if="surchargeRate && previewLines.length" class="flex justify-between text-[11px] text-slate-500">
+                            <span>{{ t('cashier.surcharge', { percent: surchargeRate }) }}</span>
+                            <span>{{ t('cashier.included') }}</span>
+                        </p>
+                        <p class="flex justify-between text-sm font-bold">
+                            <span>{{ t('common.total').toUpperCase() }}</span>
+                            <span class="tabular-nums">{{ formatMoney(due) }}</span>
+                        </p>
+                    </div>
+                </aside>
+            </div>
 
             <footer class="space-y-1 border-t p-4 text-sm">
                 <div v-if="surchargeRate" class="flex justify-between text-slate-500">

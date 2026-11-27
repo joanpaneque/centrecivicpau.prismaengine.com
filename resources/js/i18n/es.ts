@@ -445,6 +445,8 @@ const es: Messages = {
         sound: 'Sonido',
     },
     cashier: {
+        previewTitle: 'Lo que paga ahora',
+        previewEmpty: 'Elige productos con + para cobrárselos a esta persona.',
         reprintOnlineOnly: 'Este ticket solo se puede reimprimir desde la gestión',
         sentToPrinter: 'Enviado a la impresora',
         sessionClosedOk: 'Caja cerrada',

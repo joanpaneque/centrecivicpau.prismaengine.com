@@ -443,6 +443,8 @@ const ca = {
         sound: 'So',
     },
     cashier: {
+        previewTitle: 'El que paga ara',
+        previewEmpty: 'Tria productes amb + per cobrar-los a aquesta persona.',
         reprintOnlineOnly: 'Aquest tiquet només es pot reimprimir des de la gestió',
         sentToPrinter: 'Enviat a la impressora',
         sessionClosedOk: 'Caixa tancada',
